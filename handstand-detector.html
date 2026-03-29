@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Handstand AI</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,500;1,9..40,300&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0c;
+    --bg2: #111115;
+    --bg3: #18181e;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8e8f0;
+    --muted: #8888a0;
+    --accent: #7c6ff7;
+    --accent-glow: rgba(124,111,247,0.25);
+    --green: #4ddc9e;
+    --amber: #f5a623;
+    --blue: #5a9cf5;
+    --purple: #c084fc;
+    --red: #f07878;
+    --mono: 'DM Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+
+  /* ── LAYOUT ─────────────────────────────────────────────── */
+  #app { display: grid; grid-template-columns: 1fr 320px; height: 100vh; gap: 0; }
+
+  /* ── VIDEO AREA ─────────────────────────────────────────── */
+  #camera-section {
+    position: relative;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #video { position: absolute; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #upload-img { position: absolute; width: 100%; height: 100%; object-fit: contain; display: none; }
+  #canvas { position: absolute; width: 100%; height: 100%; transform: scaleX(-1); }
+
+  /* Status bar at bottom */
+  #status-bar {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(10,10,12,0.85);
+    border: 1px solid var(--border2);
+    backdrop-filter: blur(12px);
+    padding: 10px 22px;
+    border-radius: 40px;
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    transition: all 0.4s ease;
+  }
+
+  #status-dot {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.4s, box-shadow 0.4s;
+    flex-shrink: 0;
+  }
+
+  #status-label { color: var(--muted); transition: color 0.4s; }
+
+  /* mode switch */
+  #mode-switch {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    background: rgba(10,10,12,0.85);
+    border: 1px solid var(--border2);
+    backdrop-filter: blur(12px);
+    border-radius: 30px;
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .mode-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 6px 18px;
+    border-radius: 24px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.06em;
+  }
+  .mode-btn.active { background: var(--accent); color: #fff; }
+  .mode-btn:hover:not(.active) { color: var(--text); }
+
+  #upload-btn {
+    position: absolute;
+    bottom: 24px;
+    right: 24px;
+    background: rgba(10,10,12,0.85);
+    border: 1px solid var(--border2);
+    backdrop-filter: blur(12px);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 8px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: none;
+    letter-spacing: 0.06em;
+    transition: all 0.2s;
+  }
+  #upload-btn:hover { color: var(--text); border-color: var(--border2); }
+  #file-input { display: none; }
+
+  /* idle overlay */
+  #idle-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.05em;
+  }
+  #idle-overlay .icon {
+    font-size: 40px;
+    opacity: 0.4;
+    margin-bottom: 4px;
+  }
+  #idle-overlay.hidden { display: none; }
+
+  /* ── SIDEBAR ────────────────────────────────────────────── */
+  #sidebar {
+    background: var(--bg2);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .sidebar-header {
+    padding: 24px 20px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .app-title {
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .app-title-accent { color: var(--accent); }
+
+  .app-subtitle {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 4px;
+    letter-spacing: 0.06em;
+  }
+
+  /* Alignment ring */
+  #ring-section {
+    padding: 28px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  #ring-wrap { position: relative; width: 140px; height: 140px; }
+
+  #ring-svg { width: 140px; height: 140px; transform: rotate(-90deg); }
+
+  #ring-bg { fill: none; stroke: var(--bg3); stroke-width: 10; }
+  #ring-fill {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 10;
+    stroke-linecap: round;
+    stroke-dasharray: 408;
+    stroke-dashoffset: 408;
+    transition: stroke-dashoffset 0.6s cubic-bezier(0.4, 0, 0.2, 1), stroke 0.4s;
+    filter: drop-shadow(0 0 6px var(--accent-glow));
+  }
+
+  #ring-score {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #score-num {
+    font-family: var(--mono);
+    font-size: 34px;
+    font-weight: 500;
+    color: var(--text);
+    line-height: 1;
+    transition: color 0.4s;
+  }
+
+  #score-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    margin-top: 2px;
+  }
+
+  /* Status badge */
+  #status-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    padding: 5px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--bg3);
+    transition: all 0.4s;
+    text-transform: uppercase;
+  }
+
+  /* Angles section */
+  .section { padding: 16px 20px; border-bottom: 1px solid var(--border); }
+
+  .section-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  .angle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .angle-row:last-child { margin-bottom: 0; }
+
+  .angle-name {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--mono);
+    letter-spacing: 0.04em;
+  }
+
+  .angle-value {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    transition: color 0.3s;
+    min-width: 60px;
+    text-align: right;
+  }
+
+  .angle-bar-wrap {
+    flex: 1;
+    height: 3px;
+    background: var(--bg3);
+    border-radius: 2px;
+    margin: 0 10px;
+    overflow: hidden;
+  }
+
+  .angle-bar {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+    width: 0%;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background 0.4s;
+  }
+
+  /* Landmarks info */
+  #landmark-count {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  /* FPS + model status */
+  .metric-row {
+    display: flex;
+    gap: 10px;
+  }
+
+  .metric-card {
+    flex: 1;
+    background: var(--bg3);
+    border-radius: 8px;
+    padding: 12px;
+    border: 1px solid var(--border);
+  }
+
+  .metric-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  .metric-value {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 500;
+    color: var(--text);
+    transition: color 0.3s;
+  }
+
+  /* Model loading */
+  #loading-bar-wrap {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #loading-text {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+
+  #loading-bar {
+    height: 2px;
+    background: var(--bg3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  #loading-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.3s;
+    animation: pulse-bar 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse-bar {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  /* Tip section */
+  #tip-section {
+    margin-top: auto;
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  #tip-text {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+    font-style: italic;
+  }
+
+  /* Camera error */
+  #cam-error {
+    display: none;
+    position: absolute;
+    inset: 0;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--red);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 40px;
+    text-align: center;
+  }
+
+  /* Inverted indicator */
+  #inverted-badge {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    padding: 5px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: rgba(10,10,12,0.85);
+    backdrop-filter: blur(12px);
+    color: var(--muted);
+    transition: all 0.3s;
+    display: none;
+  }
+
+  /* Scroll fix */
+  #sidebar::-webkit-scrollbar { width: 4px; }
+  #sidebar::-webkit-scrollbar-track { background: transparent; }
+  #sidebar::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── CAMERA / UPLOAD AREA ── -->
+  <section id="camera-section">
+    <video id="video" playsinline autoplay muted></video>
+    <img id="upload-img" alt="uploaded pose" />
+    <canvas id="canvas"></canvas>
+
+    <!-- mode switch -->
+    <div id="mode-switch">
+      <button class="mode-btn active" id="btn-live">LIVE</button>
+      <button class="mode-btn" id="btn-upload">UPLOAD</button>
+    </div>
+
+    <!-- inverted indicator -->
+    <div id="inverted-badge">⬆ INVERTED</div>
+
+    <!-- idle overlay -->
+    <div id="idle-overlay">
+      <div class="icon">🤸</div>
+      <div>Starting camera...</div>
+    </div>
+
+    <!-- camera error -->
+    <div id="cam-error">
+      <div style="font-size:28px">📷</div>
+      <div id="cam-error-text">Camera access denied.<br>Allow camera permissions and reload.</div>
+    </div>
+
+    <!-- upload UI -->
+    <button id="upload-btn" onclick="document.getElementById('file-input').click()">↑ Choose image / video</button>
+    <input id="file-input" type="file" accept="image/*,video/*">
+
+    <!-- bottom status bar -->
+    <div id="status-bar">
+      <div id="status-dot"></div>
+      <span id="status-label">INITIALISING</span>
+    </div>
+  </section>
+
+  <!-- ── SIDEBAR ── -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div class="app-title">
+        <span>Handstand</span><span class="app-title-accent">AI</span>
+      </div>
+      <div class="app-subtitle">OFFLINE · NO BACKEND · MEDIAPIPE</div>
+    </div>
+
+    <!-- loading bar (shown while model loads) -->
+    <div id="loading-bar-wrap">
+      <div id="loading-text">Loading pose model...</div>
+      <div id="loading-bar"><div id="loading-fill"></div></div>
+    </div>
+
+    <!-- Alignment ring -->
+    <div id="ring-section" style="display:none">
+      <div id="ring-wrap">
+        <svg id="ring-svg" viewBox="0 0 140 140">
+          <circle class="ring-bg" cx="70" cy="70" r="65" fill="none" stroke="var(--bg3)" stroke-width="10"/>
+          <circle id="ring-fill" cx="70" cy="70" r="65"/>
+        </svg>
+        <div id="ring-score">
+          <span id="score-num">0</span>
+          <span id="score-label">ALIGNMENT</span>
+        </div>
+      </div>
+      <div id="status-badge">NOT DETECTED</div>
+    </div>
+
+    <!-- Angles -->
+    <div class="section" id="angles-section" style="display:none">
+      <div class="section-title">Joint Angles</div>
+
+      <div class="angle-row">
+        <span class="angle-name">BODY LINE</span>
+        <div class="angle-bar-wrap"><div class="angle-bar" id="bar-body"></div></div>
+        <span class="angle-value" id="val-body">—</span>
+      </div>
+      <div class="angle-row">
+        <span class="angle-name">ARM LINE</span>
+        <div class="angle-bar-wrap"><div class="angle-bar" id="bar-arm"></div></div>
+        <span class="angle-value" id="val-arm">—</span>
+      </div>
+      <div class="angle-row">
+        <span class="angle-name">ANKLE DEV</span>
+        <div class="angle-bar-wrap"><div class="angle-bar" id="bar-ankle"></div></div>
+        <span class="angle-value" id="val-ankle">—</span>
+      </div>
+    </div>
+
+    <!-- Metrics -->
+    <div class="section" id="metrics-section" style="display:none">
+      <div class="section-title">Performance</div>
+      <div class="metric-row">
+        <div class="metric-card">
+          <div class="metric-label">FPS</div>
+          <div class="metric-value" id="fps-val">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">LANDMARKS</div>
+          <div class="metric-value" id="lm-val">0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Coaching tip -->
+    <div id="tip-section" style="display:none">
+      <div class="section-title">Coaching tip</div>
+      <div id="tip-text">Stand in front of the camera and get into position.</div>
+    </div>
+
+  </aside>
+</div>
+
+<!-- MediaPipe from CDN -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+
+<script>
+// ─── ELEMENTS ────────────────────────────────────────────────────────────────
+const video       = document.getElementById('video');
+const uploadImg   = document.getElementById('upload-img');
+const canvas      = document.getElementById('canvas');
+const ctx         = canvas.getContext('2d');
+const statusBar   = document.getElementById('status-bar');
+const statusDot   = document.getElementById('status-dot');
+const statusLabel = document.getElementById('status-label');
+const statusBadge = document.getElementById('status-badge');
+const idleOverlay = document.getElementById('idle-overlay');
+const camError    = document.getElementById('cam-error');
+const loadWrap    = document.getElementById('loading-bar-wrap');
+const loadFill    = document.getElementById('loading-fill');
+const loadText    = document.getElementById('loading-text');
+const ringSection = document.getElementById('ring-section');
+const anglesSection = document.getElementById('angles-section');
+const metricsSection = document.getElementById('metrics-section');
+const tipSection  = document.getElementById('tip-section');
+const invertedBadge = document.getElementById('inverted-badge');
+const uploadBtn   = document.getElementById('upload-btn');
+const fileInput   = document.getElementById('file-input');
+const btnLive     = document.getElementById('btn-live');
+const btnUpload   = document.getElementById('btn-upload');
+const ringFill    = document.getElementById('ring-fill');
+const scoreNum    = document.getElementById('score-num');
+
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let mode = 'live'; // 'live' | 'upload'
+let pose = null;
+let camera = null;
+let modelReady = false;
+let frameCount = 0;
+let lastFpsTime = performance.now();
+let currentFps = 0;
+let lastResults = null;
+let animId = null;
+let uploadMode = false; // static image mode
+let uploadedSrc = null;
+
+// ─── MEDIAPIPE POSE CONNECTIONS (official 35-connection set) ─────────────────
+const POSE_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,7],
+  [0,4],[4,5],[5,6],[6,8],
+  [9,10],
+  [11,12],[11,13],[13,15],[15,17],[17,19],[19,15],[15,21],
+  [12,14],[14,16],[16,18],[18,20],[20,16],[16,22],
+  [11,23],[12,24],[23,24],
+  [23,25],[25,27],[27,29],[29,31],[31,27],
+  [24,26],[26,28],[28,30],[30,32],[32,28]
+];
+
+// ─── ANGLE COMPUTATION (Law of cosines) ──────────────────────────────────────
+function dist(a, b) {
+  const dx = a.x - b.x, dy = a.y - b.y;
+  return Math.sqrt(dx*dx + dy*dy);
+}
+
+function angleDeg(A, B, C) {
+  // angle at vertex B
+  const ab = dist(A, B);
+  const bc = dist(B, C);
+  const ac = dist(A, C);
+  const cosB = (ab*ab + bc*bc - ac*ac) / (2 * ab * bc);
+  return Math.acos(Math.max(-1, Math.min(1, cosB))) * 180 / Math.PI;
+}
+
+// ─── HANDSTAND ANALYSIS ───────────────────────────────────────────────────────
+function analyzeHandstand(landmarks) {
+  if (!landmarks || landmarks.length < 33) return null;
+
+  const lm = landmarks;
+
+  // Key points (normalized 0–1 coords)
+  const nose       = lm[0];
+  const lShoulder  = lm[11]; const rShoulder = lm[12];
+  const lHip       = lm[23]; const rHip      = lm[24];
+  const lAnkle     = lm[27]; const rAnkle    = lm[28];
+  const lWrist     = lm[15]; const rWrist    = lm[16];
+
+  // Midpoints
+  const mShoulder  = { x: (lShoulder.x + rShoulder.x) / 2, y: (lShoulder.y + rShoulder.y) / 2 };
+  const mHip       = { x: (lHip.x + rHip.x) / 2,           y: (lHip.y + rHip.y) / 2 };
+  const mAnkle     = { x: (lAnkle.x + rAnkle.x) / 2,       y: (lAnkle.y + rAnkle.y) / 2 };
+  const mWrist     = { x: (lWrist.x + rWrist.x) / 2,        y: (lWrist.y + rWrist.y) / 2 };
+
+  // ── Inversion detection ───────────────────────────────────────────────────
+  // In image coords, Y=0 is top. For handstand: nose should be BELOW ankles
+  // i.e. nose.y > ankle.y (larger y = lower in image = higher when inverted)
+  const avgAnkleY = (lAnkle.y + rAnkle.y) / 2;
+  const isInverted = nose.y > avgAnkleY;
+
+  // ── Angle 1: Body line (shoulder–hip–ankle), target 180° ─────────────────
+  const bodyLine = angleDeg(mShoulder, mHip, mAnkle);
+
+  // ── Angle 2: Arm line (hip–shoulder–wrist), target 180° ──────────────────
+  const armLine = angleDeg(mHip, mShoulder, mWrist);
+
+  // ── Angle 3: Ankle deviation (horizontal distance ankles vs wrists) ───────
+  // In a perfect handstand, ankles are directly above wrists (same x)
+  const ankleDeviation = Math.abs(mAnkle.x - mWrist.x);
+
+  // ── Alignment score ───────────────────────────────────────────────────────
+  // body_line: 50%, arm_line: 30%, ankle_deviation: 20%
+  // Each sub-score: 1.0 = perfect
+
+  // How close to 180° body line is (within 30° tolerance)
+  const bodyScore = Math.max(0, 1 - Math.abs(180 - bodyLine) / 30);
+  // How close to 180° arm line is (within 30° tolerance)
+  const armScore  = Math.max(0, 1 - Math.abs(180 - armLine)  / 30);
+  // Ankle deviation: 0.05 (5% of image width) = perfect, 0.3 = 0 score
+  const anklePx = ankleDeviation;
+  const ankleScore = Math.max(0, 1 - anklePx / 0.20);
+
+  const alignmentScore =
+    bodyScore  * 0.50 +
+    armScore   * 0.30 +
+    ankleScore * 0.20;
+
+  // ── Classification ────────────────────────────────────────────────────────
+  let status;
+  if (!isInverted) {
+    status = 'not_detected';
+  } else if (alignmentScore < 0.50) {
+    status = 'entering';
+  } else if (alignmentScore < 0.75) {
+    status = 'handstand';
+  } else if (alignmentScore < 0.90) {
+    status = 'good';
+  } else {
+    status = 'excellent';
+  }
+
+  return {
+    is_handstand: isInverted && alignmentScore >= 0.50,
+    status,
+    alignment_score: alignmentScore,
+    angles: {
+      body_line:        Math.round(bodyLine),
+      arm_line:         Math.round(armLine),
+      ankle_deviation:  Math.round(ankleDeviation * 100) / 100,
+    },
+    is_inverted: isInverted,
+    landmarks,
+  };
+}
+
+// ─── COACHING TIPS ────────────────────────────────────────────────────────────
+const TIPS = {
+  not_detected: [
+    'Step in front of the camera and start warming up.',
+    'Try standing sideways to the camera for better visibility.',
+    'Use a side-profile view for the most accurate angle tracking.',
+  ],
+  entering: [
+    'Kick up slowly — control the ascent rather than throwing your legs.',
+    'Stack your wrists directly under your shoulders before kicking up.',
+    'Keep your core tight from the very start of the kick.',
+  ],
+  handstand: [
+    'Push the floor away actively — don\'t just rest on your wrists.',
+    'Squeeze your glutes and tuck your tailbone slightly.',
+    'Look between your hands, not forward — keep a neutral neck.',
+  ],
+  good: [
+    'Find the balance point by micro-adjusting through your fingertips.',
+    'Think "tall" — imagine someone pulling your ankles toward the sky.',
+    'Breathe steadily. Tension in the chest drops your hips.',
+  ],
+  excellent: [
+    'Outstanding form! Hold for time — build endurance now.',
+    'Try closing your eyes briefly to train proprioception.',
+    'Next step: one-arm progressions or pirouettes.',
+  ],
+};
+
+function getRandomTip(status) {
+  const pool = TIPS[status] || TIPS.not_detected;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+// ─── SKELETON DRAWING ─────────────────────────────────────────────────────────
+const STATUS_COLORS = {
+  not_detected: '#8888a0',
+  entering:     '#f5a623',
+  handstand:    '#5a9cf5',
+  good:         '#4ddc9e',
+  excellent:    '#c084fc',
+};
+
+function drawSkeleton(landmarks, status, canvasW, canvasH) {
+  if (!landmarks || !landmarks.length) return;
+
+  const color = STATUS_COLORS[status] || '#8888a0';
+  const isGood = status === 'good' || status === 'excellent';
+
+  // Convert normalized → pixel, accounting for mirror flip (already done by canvas transform)
+  const toPixel = (lm) => ({
+    x: lm.x * canvasW,
+    y: lm.y * canvasH,
+    vis: lm.visibility,
+  });
+
+  const pts = landmarks.map(toPixel);
+
+  // Draw connections
+  ctx.save();
+  POSE_CONNECTIONS.forEach(([i, j]) => {
+    const a = pts[i], b = pts[j];
+    if (!a || !b) return;
+    if (a.vis < 0.3 || b.vis < 0.3) return;
+
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = isGood ? color + 'cc' : 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  });
+
+  // Draw joints
+  pts.forEach((pt, idx) => {
+    if (!pt || pt.vis < 0.3) return;
+
+    const isWrist = idx === 15 || idx === 16;
+    const r = isWrist ? 6 : 4;
+
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = isWrist ? '#00e5ff' : '#ffffff';
+    ctx.fill();
+
+    if (isWrist) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, r + 3, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(0,229,255,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  });
+
+  ctx.restore();
+}
+
+// ─── UI UPDATE ────────────────────────────────────────────────────────────────
+const CIRCUMFERENCE = 2 * Math.PI * 65; // r=65
+
+let lastStatus = null;
+let tipTimer = null;
+
+function updateUI(result, fps) {
+  if (!result) return;
+
+  const { status, alignment_score, angles, is_inverted } = result;
+
+  // Alignment ring
+  const pct = Math.round(alignment_score * 100);
+  const offset = CIRCUMFERENCE * (1 - alignment_score);
+  ringFill.style.strokeDashoffset = offset;
+  scoreNum.textContent = pct;
+
+  // Ring color
+  const col = STATUS_COLORS[status] || '#8888a0';
+  ringFill.style.stroke = col;
+  ringFill.style.filter = `drop-shadow(0 0 6px ${col}55)`;
+  scoreNum.style.color = col;
+
+  // Status badge
+  const labels = {
+    not_detected: 'NOT DETECTED',
+    entering:     'ENTERING',
+    handstand:    'HANDSTAND',
+    good:         'GOOD FORM',
+    excellent:    'EXCELLENT!',
+  };
+  statusBadge.textContent = labels[status] || status;
+  statusBadge.style.color = col;
+  statusBadge.style.borderColor = col + '66';
+  statusBadge.style.background = col + '18';
+
+  // Bottom bar
+  statusLabel.textContent = labels[status] || status;
+  statusDot.style.background = col;
+  statusDot.style.boxShadow = `0 0 6px ${col}`;
+  statusLabel.style.color = col;
+
+  // Inverted badge
+  invertedBadge.style.display = is_inverted ? 'block' : 'none';
+  if (is_inverted) {
+    invertedBadge.style.color = col;
+    invertedBadge.style.borderColor = col + '66';
+  }
+
+  // Angles
+  const bodyPct  = Math.max(0, Math.min(100, 100 - Math.abs(180 - angles.body_line) / 1.8));
+  const armPct   = Math.max(0, Math.min(100, 100 - Math.abs(180 - angles.arm_line) / 1.8));
+  const anklePct = Math.max(0, Math.min(100, 100 - angles.ankle_deviation * 500));
+
+  document.getElementById('val-body').textContent  = angles.body_line + '°';
+  document.getElementById('val-arm').textContent   = angles.arm_line + '°';
+  document.getElementById('val-ankle').textContent = (angles.ankle_deviation * 100).toFixed(1) + '%';
+  document.getElementById('bar-body').style.width  = bodyPct + '%';
+  document.getElementById('bar-arm').style.width   = armPct + '%';
+  document.getElementById('bar-ankle').style.width = anklePct + '%';
+
+  // Color bars based on quality
+  const barColor = status === 'not_detected' ? '#8888a0' : col;
+  document.getElementById('bar-body').style.background  = barColor;
+  document.getElementById('bar-arm').style.background   = barColor;
+  document.getElementById('bar-ankle').style.background = barColor;
+
+  // FPS
+  document.getElementById('fps-val').textContent = Math.round(fps);
+  document.getElementById('lm-val').textContent  = result.landmarks.length;
+
+  // Coaching tip (update when status changes)
+  if (status !== lastStatus) {
+    clearTimeout(tipTimer);
+    document.getElementById('tip-text').textContent = getRandomTip(status);
+    lastStatus = status;
+    // Rotate tip every 8s
+    tipTimer = setInterval(() => {
+      document.getElementById('tip-text').textContent = getRandomTip(lastStatus);
+    }, 8000);
+  }
+}
+
+// ─── FPS COUNTER ─────────────────────────────────────────────────────────────
+function updateFps() {
+  frameCount++;
+  const now = performance.now();
+  const elapsed = now - lastFpsTime;
+  if (elapsed >= 1000) {
+    currentFps = frameCount / (elapsed / 1000);
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+  return currentFps;
+}
+
+// ─── MAIN RESULTS CALLBACK ────────────────────────────────────────────────────
+function onPoseResults(results) {
+  const fps = updateFps();
+
+  canvas.width  = results.image.width;
+  canvas.height = results.image.height;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const landmarks = results.poseLandmarks;
+
+  if (landmarks) {
+    const analysis = analyzeHandstand(landmarks);
+    if (analysis) {
+      drawSkeleton(landmarks, analysis.status, canvas.width, canvas.height);
+      updateUI(analysis, fps);
+      lastResults = analysis;
+    }
+  } else {
+    // No person detected
+    updateUI({
+      status: 'not_detected',
+      alignment_score: 0,
+      angles: { body_line: 0, arm_line: 0, ankle_deviation: 0 },
+      is_inverted: false,
+      landmarks: [],
+    }, fps);
+    document.getElementById('lm-val').textContent = '0';
+  }
+}
+
+// ─── MEDIAPIPE INIT ───────────────────────────────────────────────────────────
+function initPose() {
+  pose = new Pose({
+    locateFile: (file) =>
+      `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`,
+  });
+
+  pose.setOptions({
+    modelComplexity: 1,
+    smoothLandmarks: true,
+    enableSegmentation: false,
+    smoothSegmentation: false,
+    minDetectionConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+  });
+
+  pose.onResults(onPoseResults);
+
+  // Fake loading progress
+  let p = 0;
+  const loadInterval = setInterval(() => {
+    p = Math.min(p + Math.random() * 15, 85);
+    loadFill.style.width = p + '%';
+  }, 200);
+
+  pose.initialize().then(() => {
+    clearInterval(loadInterval);
+    loadFill.style.width = '100%';
+    loadText.textContent = 'Model ready';
+    modelReady = true;
+    setTimeout(() => {
+      loadWrap.style.display = 'none';
+      ringSection.style.display = 'flex';
+      anglesSection.style.display = 'block';
+      metricsSection.style.display = 'block';
+      tipSection.style.display = 'block';
+    }, 500);
+
+    if (mode === 'live') startCamera();
+  }).catch(err => {
+    clearInterval(loadInterval);
+    loadText.textContent = 'Model failed to load — check your connection';
+    console.error('Pose init error:', err);
+  });
+}
+
+// ─── CAMERA ───────────────────────────────────────────────────────────────────
+function startCamera() {
+  if (camera) camera.stop();
+  idleOverlay.classList.remove('hidden');
+
+  navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }
+  }).then(stream => {
+    video.srcObject = stream;
+    video.style.display = 'block';
+    uploadImg.style.display = 'none';
+    uploadBtn.style.display = 'none';
+
+    idleOverlay.classList.add('hidden');
+
+    camera = new Camera(video, {
+      onFrame: async () => {
+        if (modelReady && mode === 'live') {
+          await pose.send({ image: video });
+        }
+      },
+      width: 640,
+      height: 480,
+    });
+
+    camera.start();
+
+  }).catch(err => {
+    idleOverlay.classList.add('hidden');
+    camError.style.display = 'flex';
+    if (err.name === 'NotAllowedError') {
+      document.getElementById('cam-error-text').textContent =
+        'Camera access denied.\nAllow camera permissions and reload the page.';
+    } else {
+      document.getElementById('cam-error-text').textContent =
+        'Camera not available: ' + err.message;
+    }
+  });
+}
+
+function stopCamera() {
+  if (camera) { camera.stop(); camera = null; }
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+}
+
+// ─── UPLOAD MODE ──────────────────────────────────────────────────────────────
+function switchToUpload() {
+  mode = 'upload';
+  stopCamera();
+  video.style.display = 'none';
+  uploadImg.style.display = 'block';
+  uploadBtn.style.display = 'block';
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  idleOverlay.classList.remove('hidden');
+  idleOverlay.querySelector('div:last-child').textContent = 'Choose an image or video to analyse';
+}
+
+function switchToLive() {
+  mode = 'live';
+  uploadImg.style.display = 'none';
+  uploadBtn.style.display = 'none';
+  if (animId) { cancelAnimationFrame(animId); animId = null; }
+  startCamera();
+}
+
+// File upload handler
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  idleOverlay.classList.add('hidden');
+
+  const url = URL.createObjectURL(file);
+
+  if (file.type.startsWith('image/')) {
+    // Static image analysis
+    uploadImg.src = url;
+    uploadImg.style.display = 'block';
+    video.style.display = 'none';
+
+    uploadImg.onload = async () => {
+      canvas.width  = uploadImg.naturalWidth;
+      canvas.height = uploadImg.naturalHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      await pose.send({ image: uploadImg });
+    };
+
+  } else if (file.type.startsWith('video/')) {
+    // Video: play and analyse each frame
+    uploadImg.style.display = 'none';
+    video.srcObject = null;
+    video.src = url;
+    video.style.display = 'block';
+    video.loop = true;
+
+    const analyseVideoFrame = async () => {
+      if (mode !== 'upload') return;
+      await pose.send({ image: video });
+      animId = requestAnimationFrame(analyseVideoFrame);
+    };
+
+    video.oncanplay = () => {
+      video.play();
+      analyseVideoFrame();
+    };
+  }
+});
+
+// ─── MODE BUTTONS ─────────────────────────────────────────────────────────────
+btnLive.addEventListener('click', () => {
+  if (mode === 'live') return;
+  btnLive.classList.add('active');
+  btnUpload.classList.remove('active');
+  switchToLive();
+});
+
+btnUpload.addEventListener('click', () => {
+  if (mode === 'upload') return;
+  btnUpload.classList.add('active');
+  btnLive.classList.remove('active');
+  switchToUpload();
+});
+
+// ─── CANVAS RESIZE ────────────────────────────────────────────────────────────
+function resizeCanvas() {
+  const section = document.getElementById('camera-section');
+  canvas.style.width  = section.clientWidth + 'px';
+  canvas.style.height = section.clientHeight + 'px';
+}
+
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+initPose();
+</script>
+</body>
+</html>
